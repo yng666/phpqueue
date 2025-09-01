@@ -120,7 +120,7 @@ class QueuePackage
      * @param QueueManager|null $queueManager 队列管理器
      * @return Worker
      */
-    public static function getWorker(?QueueManager $queueManager = null)
+    public static function getWorker($queueManager = null)
     {
         if (!self::$initialized) {
             self::init();

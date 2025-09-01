@@ -245,7 +245,92 @@ abstract class Job implements JobInterface
         $logDir = dirname($logFile);
         ConfigManager::ensureDirectoryExists($logDir);
         
+        // 检查并执行日志轮转
+        $this->rotateLogIfNeeded($logFile);
+        
         file_put_contents($logFile, $logContent, FILE_APPEND | LOCK_EX);
+    }
+    
+    /**
+     * 检查并执行日志轮转
+     *
+     * @param string $logFile 日志文件路径
+     * @return void
+     */
+    protected function rotateLogIfNeeded($logFile)
+    {
+        if (!file_exists($logFile)) {
+            return;
+        }
+        
+        $config = ConfigManager::get('logging', []);
+        $maxSize = $this->parseSize($config['max_size'] ?? '10M');
+        $maxFiles = (int)($config['max_files'] ?? 30);
+        
+        // 检查文件大小
+        if (filesize($logFile) < $maxSize) {
+            return;
+        }
+        
+        // 执行日志轮转
+        $this->performLogRotation($logFile, $maxFiles);
+    }
+    
+    /**
+     * 执行日志轮转
+     *
+     * @param string $logFile 日志文件路径
+     * @param int $maxFiles 最大文件数
+     * @return void
+     */
+    protected function performLogRotation($logFile, $maxFiles)
+    {
+        $logDir = dirname($logFile);
+        $logName = basename($logFile, '.log');
+        
+        // 删除最旧的日志文件
+        $oldestFile = $logDir . '/' . $logName . '.' . $maxFiles . '.log';
+        if (file_exists($oldestFile)) {
+            unlink($oldestFile);
+        }
+        
+        // 重命名现有的日志文件
+        for ($i = $maxFiles - 1; $i >= 1; $i--) {
+            $oldFile = $logDir . '/' . $logName . '.' . $i . '.log';
+            $newFile = $logDir . '/' . $logName . '.' . ($i + 1) . '.log';
+            
+            if (file_exists($oldFile)) {
+                rename($oldFile, $newFile);
+            }
+        }
+        
+        // 重命名当前日志文件
+        $firstRotatedFile = $logDir . '/' . $logName . '.1.log';
+        rename($logFile, $firstRotatedFile);
+    }
+    
+    /**
+     * 解析文件大小字符串
+     *
+     * @param string $size 大小字符串（如 '10M', '1G', '500K'）
+     * @return int 字节数
+     */
+    protected function parseSize($size)
+    {
+        $size = trim($size);
+        $unit = strtoupper(substr($size, -1));
+        $value = (int)substr($size, 0, -1);
+        
+        switch ($unit) {
+            case 'G':
+                return $value * 1024 * 1024 * 1024;
+            case 'M':
+                return $value * 1024 * 1024;
+            case 'K':
+                return $value * 1024;
+            default:
+                return (int)$size; // 假设是字节数
+        }
     }
 
     /**

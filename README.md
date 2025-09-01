@@ -227,6 +227,8 @@ return [
         'enabled' => true,
         'level' => 'info',
         'path' => '/path/to/logs/queue.log',
+        'max_files' => 30,        // 最大保留日志文件数
+        'max_size' => '10M',      // 单个日志文件最大大小
     ],
 ];
 
@@ -321,6 +323,63 @@ class LoggingJob extends Job
 }
 ```
 
+### 日志管理
+
+#### 日志轮转
+
+PhpQueue 支持自动日志轮转功能，防止日志文件过大：
+
+```php
+// config/queue.php
+'logging' => [
+    'enabled' => true,
+    'level' => 'info',
+    'path' => '/path/to/logs/queue.log',
+    'max_files' => 30,        // 最大保留日志文件数（默认30个）
+    'max_size' => '10M',      // 单个日志文件最大大小（默认10MB）
+],
+```
+
+#### 日志文件说明
+
+- `queue_worker.log` - 工作进程运行日志
+- `queue_failed.log` - 失败任务日志
+- `queue_error.log` - 系统错误日志
+
+#### 日志轮转规则
+
+当日志文件达到 `max_size` 设定的大小时，系统会自动进行轮转：
+
+1. 当前日志文件重命名为 `.1.log`
+2. 历史日志文件依次重命名（`.1.log` → `.2.log`，`.2.log` → `.3.log`，以此类推）
+3. 超过 `max_files` 数量的最旧日志文件会被删除
+4. 创建新的日志文件继续记录
+
+#### 支持的文件大小格式
+
+- `K` 或 `k` - KB（千字节）
+- `M` 或 `m` - MB（兆字节）
+- `G` 或 `g` - GB（吉字节）
+- 纯数字 - 字节数
+
+示例：
+- `1024` - 1024字节
+- `500K` - 500KB
+- `10M` - 10MB
+- `1G` - 1GB
+
+#### 手动清理日志
+
+如果需要手动清理日志文件：
+
+```bash
+# 清理所有日志文件
+rm -f /path/to/logs/*.log*
+
+# 只清理轮转的历史日志文件
+rm -f /path/to/logs/*.*.log
+```
+
 ## 系统要求
 
 - PHP >= 7.4
@@ -341,6 +400,20 @@ MIT License
 - 提交 Pull Request：https://github.com/yng666/phpqueue/pulls
 
 ## 更新日志
+
+### v1.1.1
+- 新增日志轮转功能，防止日志文件过大
+- 支持配置最大日志文件数量和单文件大小限制
+- 自动清理超过限制的历史日志文件
+- 支持多种文件大小格式（K/M/G）
+- 优化日志记录性能
+
+### v1.1.0
+- 统一命名空间为 Yng\PhpQueue
+- 更新包名为 yng/phpqueue
+- 优化代码结构和文档
+- 完善 GitHub 链接和贡献指南
+- 性能优化和 bug 修复
 
 ### v1.0.0
 - 初始版本

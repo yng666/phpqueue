@@ -298,10 +298,95 @@ class QueueServiceProvider
             mkdir($logDir, 0755, true);
         }
         
+        // 检查并执行日志轮转
+        static::rotateLogIfNeeded($logFile);
+        
         $timestamp = date('Y-m-d H:i:s');
         $logMessage = "[{$timestamp}] {$message}" . PHP_EOL;
         
         file_put_contents($logFile, $logMessage, FILE_APPEND | LOCK_EX);
+    }
+    
+    /**
+     * 检查并执行日志轮转
+     *
+     * @param string $logFile 日志文件路径
+     * @return void
+     */
+    protected static function rotateLogIfNeeded($logFile)
+    {
+        if (!file_exists($logFile)) {
+            return;
+        }
+        
+        $config = static::getConfig('logging', []);
+        $maxSize = static::parseSize($config['max_size'] ?? '10M');
+        $maxFiles = (int)($config['max_files'] ?? 30);
+        
+        // 检查文件大小
+        if (filesize($logFile) < $maxSize) {
+            return;
+        }
+        
+        // 执行日志轮转
+        static::performLogRotation($logFile, $maxFiles);
+    }
+    
+    /**
+     * 执行日志轮转
+     *
+     * @param string $logFile 日志文件路径
+     * @param int $maxFiles 最大文件数
+     * @return void
+     */
+    protected static function performLogRotation($logFile, $maxFiles)
+    {
+        $logDir = dirname($logFile);
+        $logName = basename($logFile, '.log');
+        
+        // 删除最旧的日志文件
+        $oldestFile = $logDir . '/' . $logName . '.' . $maxFiles . '.log';
+        if (file_exists($oldestFile)) {
+            unlink($oldestFile);
+        }
+        
+        // 重命名现有的日志文件
+        for ($i = $maxFiles - 1; $i >= 1; $i--) {
+            $oldFile = $logDir . '/' . $logName . '.' . $i . '.log';
+            $newFile = $logDir . '/' . $logName . '.' . ($i + 1) . '.log';
+            
+            if (file_exists($oldFile)) {
+                rename($oldFile, $newFile);
+            }
+        }
+        
+        // 重命名当前日志文件
+        $firstRotatedFile = $logDir . '/' . $logName . '.1.log';
+        rename($logFile, $firstRotatedFile);
+    }
+    
+    /**
+     * 解析文件大小字符串
+     *
+     * @param string $size 大小字符串（如 '10M', '1G', '500K'）
+     * @return int 字节数
+     */
+    protected static function parseSize($size)
+    {
+        $size = trim($size);
+        $unit = strtoupper(substr($size, -1));
+        $value = (int)substr($size, 0, -1);
+        
+        switch ($unit) {
+            case 'G':
+                return $value * 1024 * 1024 * 1024;
+            case 'M':
+                return $value * 1024 * 1024;
+            case 'K':
+                return $value * 1024;
+            default:
+                return (int)$size; // 假设是字节数
+        }
     }
 
     /**

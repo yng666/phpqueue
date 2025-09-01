@@ -56,6 +56,13 @@ return [
     |
     */
     'connections' => [
+        'file' => [
+            'driver' => 'file',
+            'path' => ConfigManager::getDataPath(),
+            'timeout' => env('QUEUE_TIMEOUT', 60),
+            'retry_after' => env('QUEUE_RETRY_AFTER', 90),
+        ],
+        
         'redis' => [
             'driver' => 'redis',
             'host' => env('REDIS_HOST', '127.0.0.1'),
