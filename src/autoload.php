@@ -50,6 +50,42 @@ function yng_phpqueue_autoload($className)
 // 注册自动加载函数
 spl_autoload_register('yng_phpqueue_autoload');
 
+/**
+ * jobs命名空间自动加载函数
+ *
+ * @param string $className 类名
+ * @return bool
+ */
+function jobs_autoload($className)
+{
+    // 处理 jobs 命名空间的类
+    $prefix = 'jobs\\';
+    $baseDir = dirname(dirname(__DIR__)) . '/jobs/';
+    
+    // 检查类是否使用了命名空间前缀
+    $len = strlen($prefix);
+    if (strncmp($prefix, $className, $len) !== 0) {
+        return false;
+    }
+    
+    // 获取相对类名
+    $relativeClass = substr($className, $len);
+    
+    // 将命名空间分隔符替换为目录分隔符，并添加 .php 后缀
+    $file = $baseDir . str_replace('\\', '/', $relativeClass) . '.php';
+    
+    // 如果文件存在，则引入它
+    if (file_exists($file)) {
+        require $file;
+        return true;
+    }
+    
+    return false;
+}
+
+// 注册jobs命名空间自动加载函数
+spl_autoload_register('jobs_autoload');
+
 // 预加载核心类
 require_once __DIR__ . '/Config/ConfigManager.php';
 require_once __DIR__ . '/QueuePackage.php';
