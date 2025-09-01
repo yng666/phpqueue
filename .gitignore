@@ -1,0 +1,39 @@
+# Composer dependencies
+/vendor/
+composer.lock
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# PhpQueue specific files
+/data/log/
+/data/queue_restart
+*.log
+
+# Cache and temporary files
+/cache/
+/tmp/
+*.tmp
+*.cache
+
+# Environment files
+.env
+
+
+# Runtime files
+*.pid
+*.sock
+

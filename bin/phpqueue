@@ -1,0 +1,199 @@
+#!/usr/bin/env php
+<?php
+/**
+ * PhpQueue - Universal Queue Launcher
+ * Automatically detects the operating system and launches the appropriate queue executable
+ * Similar to Laravel's artisan queue:work or ThinkPHP's queue service
+ */
+
+// Get the directory where this script is located
+$scriptDir = dirname(__FILE__);
+
+// Detect operating system
+function detectOS() {
+    $os = strtolower(PHP_OS);
+    
+    if (strpos($os, 'win') !== false) {
+        return 'windows';
+    } elseif (strpos($os, 'linux') !== false) {
+        return 'linux';
+    } elseif (strpos($os, 'darwin') !== false) {
+        return 'macos';
+    } elseif (strpos($os, 'unix') !== false || strpos($os, 'bsd') !== false) {
+        return 'unix';
+    }
+    
+    return 'unknown';
+}
+
+// Get the appropriate executable based on OS
+function getQueueExecutable($scriptDir) {
+    $os = detectOS();
+    
+    switch ($os) {
+        case 'windows':
+            // Try enhanced version first, then fallback to basic
+            $enhanced = $scriptDir . '/queue.exe.bat';
+            $basic = $scriptDir . '/queue.bat';
+            
+            if (file_exists($enhanced)) {
+                return $enhanced;
+            } elseif (file_exists($basic)) {
+                return $basic;
+            }
+            break;
+            
+        case 'linux':
+        case 'macos':
+        case 'unix':
+            $shellScript = $scriptDir . '/queue.sh';
+            if (file_exists($shellScript)) {
+                // Make sure it's executable
+                chmod($shellScript, 0755);
+                return $shellScript;
+            }
+            break;
+    }
+    
+    // Fallback to direct PHP execution
+    $phpScript = $scriptDir . '/queue';
+    if (file_exists($phpScript)) {
+        return 'php ' . escapeshellarg($phpScript);
+    }
+    
+    return null;
+}
+
+// Load language support
+function loadLanguageSupport() {
+    global $scriptDir;
+    $langFile = $scriptDir . '/../src/Language/Language.php';
+    if (file_exists($langFile)) {
+        require_once $langFile;
+        
+        // Load language configuration
+        $configFile = $scriptDir . '/../config/language.php';
+        if (file_exists($configFile)) {
+            $config = include $configFile;
+            if (isset($config['default_language'])) {
+                \Yng\PhpQueue\Language\Language::getInstance()->setLanguage($config['default_language']);
+            }
+        }
+        
+        return true;
+    }
+    return false;
+}
+
+// Get translated text
+function __($key, $params = []) {
+    if (function_exists('Yng\PhpQueue\Language\__')) {
+        return \Yng\PhpQueue\Language\__($key, $params);
+    } elseif (class_exists('Yng\PhpQueue\Language\Language')) {
+        return \Yng\PhpQueue\Language\Language::getInstance()->translate($key, $params);
+    }
+    // Fallback to English
+    $fallback = [
+        'queue.title' => 'PhpQueue - Universal Queue Management Tool',
+        'commands.help.usage' => 'Usage',
+        'commands.help.commands' => 'Available commands',
+        'commands.help.examples' => 'Examples',
+        'commands.help.description.work' => 'Start processing jobs on the queue',
+        'commands.help.description.restart' => 'Restart queue worker daemons after their current job',
+        'commands.help.description.status' => 'Display the status of queue workers and jobs',
+        'commands.help.description.lang' => 'Switch interface language',
+        'commands.help.description.help' => 'Display this help message',
+        'commands.help.description.version' => 'Display version information',
+        'examples.start_worker' => 'Start queue worker',
+        'examples.process_once' => 'Process one job and exit',
+        'examples.show_status' => 'Show queue status',
+        'examples.switch_chinese' => 'Switch to Chinese',
+        'examples.switch_english' => 'Switch to English',
+        'system.os' => 'OS',
+        'system.php_version' => 'PHP'
+    ];
+    
+    $value = $fallback[$key] ?? $key;
+    if (!empty($params)) {
+        foreach ($params as $param => $replacement) {
+            $value = str_replace(':' . $param, $replacement, $value);
+        }
+    }
+    return $value;
+}
+
+// Display help information
+function showHelp() {
+    echo __('queue.title') . "\n";
+    echo "\n";
+    echo __('commands.help.usage') . ":\n";
+    echo "  phpqueue <command> [options] [arguments]\n";
+    echo "\n";
+    echo __('commands.help.commands') . ":\n";
+    echo "  work      " . __('commands.help.description.work') . "\n";
+    echo "  restart   " . __('commands.help.description.restart') . "\n";
+    echo "  status    " . __('commands.help.description.status') . "\n";
+    echo "  lang      " . __('commands.help.description.lang') . "\n";
+    echo "  help      " . __('commands.help.description.help') . "\n";
+    echo "  version   " . __('commands.help.description.version') . "\n";
+    echo "\n";
+    echo __('commands.help.examples') . ":\n";
+    echo "  phpqueue work                 # " . __('examples.start_worker') . "\n";
+    echo "  phpqueue work --once          # " . __('examples.process_once') . "\n";
+    echo "  phpqueue status               # " . __('examples.show_status') . "\n";
+    echo "  phpqueue lang zh              # " . __('examples.switch_chinese') . "\n";
+    echo "  phpqueue lang en              # " . __('examples.switch_english') . "\n";
+    echo "\n";
+    echo "System Information:\n";
+    echo "  " . __('system.os') . ": " . PHP_OS . "\n";
+    echo "  " . __('system.php_version') . ": " . PHP_VERSION . "\n";
+    echo "\n";
+}
+
+// Main execution
+function main($argv) {
+    global $scriptDir;
+    
+    // Remove script name from arguments
+    array_shift($argv);
+    
+    // If no arguments provided, show help
+    if (empty($argv) || in_array($argv[0], ['help', '--help', '-h'])) {
+        showHelp();
+        return 0;
+    }
+    
+    // Get the appropriate executable
+    $executable = getQueueExecutable($scriptDir);
+    
+    if (!$executable) {
+        echo "Error: No suitable queue executable found.\n";
+        echo "Please ensure queue.bat (Windows) or queue.sh (Linux/Unix) exists in the bin directory.\n";
+        return 1;
+    }
+    
+    // Build command with arguments
+    $args = array_map('escapeshellarg', $argv);
+    $command = $executable . ' ' . implode(' ', $args);
+    
+    // Execute the command
+    $output = [];
+    $returnCode = 0;
+    
+    // Use passthru for real-time output
+    passthru($command, $returnCode);
+    
+    return $returnCode;
+}
+
+// Run the script
+if (php_sapi_name() === 'cli') {
+    // Load language support
+    loadLanguageSupport();
+    
+    $exitCode = main($argv);
+    exit($exitCode);
+} else {
+    echo "This script can only be run from the command line.\n";
+    exit(1);
+}

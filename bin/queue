@@ -1,0 +1,232 @@
+#!/usr/bin/env php
+<?php
+
+/**
+ * 队列命令行工具入口文件
+ */
+
+// 自动加载
+if (file_exists(__DIR__ . '/../vendor/autoload.php')) {
+    require_once __DIR__ . '/../vendor/autoload.php';
+} elseif (file_exists(__DIR__ . '/../../../../vendor/autoload.php')) {
+    require_once __DIR__ . '/../../../../vendor/autoload.php';
+} else {
+    // 加载自动加载文件
+    require_once __DIR__ . '/../src/autoload.php';
+    
+    // 手动加载必要的类文件
+    $srcDir = __DIR__ . '/../src';
+    
+    // 加载接口
+    require_once $srcDir . '/Contracts/QueueInterface.php';
+    require_once $srcDir . '/Contracts/JobInterface.php';
+    require_once $srcDir . '/Contracts/DriverInterface.php';
+    
+    // 加载核心类
+    require_once $srcDir . '/Queue.php';
+    require_once $srcDir . '/QueueManager.php';
+    require_once $srcDir . '/Worker.php';
+    
+    // 加载驱动
+    require_once $srcDir . '/Drivers/RedisDriver.php';
+    
+    // 加载任务基类
+    require_once $srcDir . '/Jobs/Job.php';
+    
+    // 加载配置管理器
+    require_once $srcDir . '/Config/ConfigManager.php';
+    
+    // 加载语言包
+    require_once $srcDir . '/Language/Language.php';
+    
+    // 加载命令
+    require_once $srcDir . '/Commands/Command.php';
+    require_once $srcDir . '/Commands/QueueWork.php';
+    require_once $srcDir . '/Commands/QueueRestart.php';
+    require_once $srcDir . '/Commands/QueueStatus.php';
+    require_once $srcDir . '/Commands/QueueLang.php';
+}
+
+// 尝试加载项目配置
+if (file_exists(__DIR__ . '/../../../../config/inc_config.php')) {
+    require_once __DIR__ . '/../../../../config/inc_config.php';
+}
+
+
+
+use Yng\PhpQueue\Commands\QueueWork;
+use Yng\PhpQueue\Commands\QueueRestart;
+use Yng\PhpQueue\Commands\QueueStatus;
+use Yng\PhpQueue\Commands\QueueLang;
+use Yng\PhpQueue\Language\Language;
+
+/**
+ * 队列命令行应用
+ */
+class QueueApplication
+{
+    /**
+     * 语言实例
+     *
+     * @var Language
+     */
+    protected $lang;
+    
+    /**
+     * 可用命令
+     *
+     * @var array
+     */
+    protected $commands = [
+        'work' => QueueWork::class,
+        'restart' => QueueRestart::class,
+        'status' => QueueStatus::class,
+        'lang' => QueueLang::class,
+    ];
+    
+    /**
+     * 构造函数
+     */
+    public function __construct()
+    {
+        $this->lang = Language::getInstance();
+        $this->loadLanguageConfig();
+    }
+
+    /**
+     * 运行应用
+     *
+     * @param array $argv 命令行参数
+     * @return int
+     */
+    public function run($argv)
+    {
+        // 移除脚本名称
+        array_shift($argv);
+        
+        // 获取命令名称
+        $commandName = array_shift($argv) ?: 'help';
+        
+        // 处理帮助命令
+        if ($commandName === 'help' || $commandName === '--help' || $commandName === '-h') {
+            $this->showHelp();
+            return 0;
+        }
+        
+        // 处理版本命令
+        if ($commandName === 'version' || $commandName === '--version' || $commandName === '-v') {
+            $this->showVersion();
+            return 0;
+        }
+        
+        // 检查命令是否存在
+        if (!isset($this->commands[$commandName])) {
+            $this->error("Unknown command: {$commandName}");
+            $this->showHelp();
+            return 1;
+        }
+        
+        try {
+            // 创建并执行命令
+            $commandClass = $this->commands[$commandName];
+            $command = new $commandClass();
+            
+            return $command->execute($argv);
+        } catch (Exception $e) {
+            $this->error("Error executing command: " . $e->getMessage());
+            return 1;
+        }
+    }
+
+    /**
+     * 加载语言配置
+     *
+     * @return void
+     */
+    protected function loadLanguageConfig()
+    {
+        try {
+            $configFile = __DIR__ . '/../config/language.php';
+            if (file_exists($configFile)) {
+                $config = include $configFile;
+                if (isset($config['default_language'])) {
+                    $this->lang->setLanguage($config['default_language']);
+                }
+            }
+        } catch (Exception $e) {
+            // Silently fail if config can't be loaded
+        }
+    }
+    
+    /**
+     * 翻译文本
+     *
+     * @param string $key 翻译键
+     * @param array $params 参数
+     * @return string
+     */
+    protected function __($key, $params = [])
+    {
+        return $this->lang->translate($key, $params);
+    }
+
+    /**
+     * 显示帮助信息
+     *
+     * @return void
+     */
+    protected function showHelp()
+    {
+        $this->info($this->__('queue.title'));
+        $this->info('');
+        $this->info($this->__('commands.help.usage') . ':');
+        $this->info('  php queue <command> [options] [arguments]');
+        $this->info('');
+        $this->info($this->__('commands.help.commands') . ':');
+        $this->info('  work      ' . $this->__('commands.help.description.work'));
+        $this->info('  restart   ' . $this->__('commands.help.description.restart'));
+        $this->info('  status    ' . $this->__('commands.help.description.status'));
+        $this->info('  lang      ' . $this->__('commands.help.description.lang'));
+        $this->info('  help      ' . $this->__('commands.help.description.help'));
+        $this->info('  version   ' . $this->__('commands.help.description.version'));
+        $this->info('');
+        $this->info('For more information on a command, run:');
+        $this->info('  php queue <command> --help');
+    }
+
+    /**
+     * 显示版本信息
+     *
+     * @return void
+     */
+    protected function showVersion()
+    {
+        $this->info('Yng PhpQueue v1.0.0');
+    }
+
+    /**
+     * 输出信息
+     *
+     * @param string $message 消息
+     * @return void
+     */
+    protected function info($message)
+    {
+        echo $message . PHP_EOL;
+    }
+
+    /**
+     * 输出错误信息
+     *
+     * @param string $message 错误消息
+     * @return void
+     */
+    protected function error($message)
+    {
+        fwrite(STDERR, "Error: {$message}" . PHP_EOL);
+    }
+}
+
+// 运行应用
+$app = new QueueApplication();
+exit($app->run($argv));
